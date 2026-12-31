@@ -1,0 +1,59 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22.18
+      - run: npm ci --ignore-scripts
+      - run: npm run types
+      - run: npm test
+      # Chrome is already on GitHub's Linux machine.
+      - run: npm run e2e
+        if: runner.os == 'Linux'
+
+  # Azure keeps the notes on a shared disk over the network. This is the same kind.
+  shared-disk:
+    name: Notes on a shared disk, and the Azure file
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: az bicep build --file infra/main.bicep --stdout > main.json && jq -e '(.resources | length > 5) and (.parameters.keyHash.type | ascii_downcase == "securestring")' main.json
+      - name: Make the shared disk
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq samba cifs-utils
+          sudo mkdir -p /srv/share /mnt/share && sudo chown "$USER" /srv/share
+          printf '[global]\ninterfaces=lo\nbind interfaces only=yes\n[share]\npath=/srv/share\nread only=no\nguest ok=yes\nforce user=%s\n' "$USER" | sudo tee /etc/samba/smb.conf
+          # Installing it may have started it already, open to the network.
+          sudo systemctl restart smbd
+          if sudo ss -ltnp | grep smbd | grep -vE '127\.0\.0\.1:|\[::1\]:'; then exit 1; fi
+          sudo mount -t cifs //127.0.0.1/share /mnt/share -o "guest,vers=3.1.1,uid=$(id -u),gid=$(id -g),dir_mode=0777,file_mode=0777,nobrl,mfsymlinks"
+      - run: node --test tests/shared.test.ts
+        env:
+          SHARED_DISK: /mnt/share

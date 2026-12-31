@@ -1,0 +1,30 @@
+{
+  "name": "devtech-second-brain",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Build your own second brain: choose where it lives and what you open it on",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "bin": {
+    "second-brain": "src/cli.ts"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.ts",
+    "e2e": "node --test e2e/*.test.ts",
+    "types": "tsc"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "markdown-it": "^15.2.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/markdown-it": "^14.2.0",
+    "@types/node": "^22.20.8",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2"
+  }
+}
